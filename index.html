@@ -542,6 +542,14 @@ async function loadMyRecords(){
     }else{status.className="status-pill status-green";status.textContent="Ponto registrado";detail.textContent=today.saida?"Jornada concluída":"Jornada em andamento";if(expected>0&&actual>expected){overtime.textContent=duration(actual-expected);status.className="status-pill status-yellow";status.textContent="Hora extra";}}
   }
   $("myRecords").innerHTML=sheetHTML(a);
+  try{
+   const jsq=await sb.from("se_ponto_jornadas").select("*").eq("funcionario_id",employee.id);
+   if(jsq.error)throw jsq.error;
+   const carry=await calculateCarryBalance(employee,month,jsq.data||[]);
+   const monthBalance=a.reduce((sum,r)=>sum+(r.entrada&&r.saida?worked(r)-Number(r.minutos_previstos||0):0),0);
+   const accumulated=carry+monthBalance;
+   $("myRecords").insertAdjacentHTML("afterbegin",'<div class="legend-box"><b>Banco de horas acumulado</b><br>Saldo anterior: '+(carry>0?"+":"")+duration(carry)+' · Saldo do mês: '+(monthBalance>0?"+":"")+duration(monthBalance)+'<br><b>Saldo acumulado: '+(accumulated>0?"+":"")+duration(accumulated)+'</b></div>');
+  }catch(e){console.warn("Banco de horas do profissional:",e);}
 }
 async function getPunchLocation(required){
  if(!required||!navigator.geolocation)return {latitude:null,longitude:null,accuracy:null};
