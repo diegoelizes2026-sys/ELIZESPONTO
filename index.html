@@ -1147,11 +1147,15 @@ function downloadPointPDF(c){
   const schedDays=[["Dom",0],["Seg",1],["Ter",2],["Qua",3],["Qui",4],["Sex",5],["Sáb",6]];
   const schedCols=[left,left+78,left+156,left+234,left+312,left+390,left+468];
   schedDays.forEach(([label,dow],i)=>{
-   const j=c.js.find(z=>Number(z.dia_semana)===dow),v=j&&j.trabalha!==false?(hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo)+" / "+hhmm(j.fim_intervalo)+"–"+hhmm(j.saida)):"Folga";
-   txt(label,schedCols[i]+2,632,6.2,"0.35 0.38 0.41","F2");txt(v,schedCols[i]+2,620,5.8);
+   const j=c.js.find(z=>Number(z.dia_semana)===dow),working=j&&j.trabalha!==false;
+   const first=working?hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo):"Folga";
+   const second=working?hhmm(j.fim_intervalo)+"–"+hhmm(j.saida):"";
+   txt(label,schedCols[i]+2,632,6.2,"0.35 0.38 0.41","F2");
+   txt(first,schedCols[i]+2,620,5.4);
+   if(second)txt(second,schedCols[i]+2,611,5.4);
   });
-  line(left,611,right,611,"0.65 0.68 0.71");
-  const tableTop=599,headerH=20,rowH=12.0;
+  line(left,601,right,601,"0.65 0.68 0.71");
+  const tableTop=589,headerH=20,rowH=12.0;
   rect(left,tableTop-headerH,width,headerH,"0.91 0.92 0.93");
   const xs=[left,left+72,left+139,left+206,left+273,left+340,right];
   const headers=["Dias","Início","Intervalo","Retorno","Término","Assinatura ou observações"];
