@@ -543,11 +543,7 @@ async function loadMyRecords(){
   }
   $("myRecords").innerHTML=sheetHTML(a);
   try{
-   const jsq=await sb.from("se_ponto_jornadas").select("*").eq("funcionario_id",employee.id);
-   if(jsq.error)throw jsq.error;
-   const carry=await calculateCarryBalance(employee,month,jsq.data||[]);
-   const monthBalance=a.reduce((sum,r)=>sum+(r.entrada&&r.saida?worked(r)-Number(r.minutos_previstos||0):0),0);
-   const accumulated=carry+monthBalance;
+   const staffCtx=await buildMonth(employee,month),carry=staffCtx.carry,monthBalance=staffCtx.t.saldo,accumulated=staffCtx.acumulado;
    $("myRecords").insertAdjacentHTML("afterbegin",'<div class="legend-box"><b>Banco de horas acumulado</b><br>Saldo anterior: '+(carry>0?"+":"")+duration(carry)+' · Saldo do mês: '+(monthBalance>0?"+":"")+duration(monthBalance)+'<br><b>Saldo acumulado: '+(accumulated>0?"+":"")+duration(accumulated)+'</b></div>');
   }catch(e){console.warn("Banco de horas do profissional:",e);}
 }
