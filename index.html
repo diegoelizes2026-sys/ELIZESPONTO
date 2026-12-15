@@ -1084,7 +1084,7 @@ async function buildMonth(f,m){
  const carry=await calculateCarryBalance(f,m,js);
  return{f,m,days,t,js,carry,acumulado:carry+t.saldo,unit:unitResult.data||null,hist:hq.data||[],closed:(cq.data||[])[0]||null,missing:!!(oq.error||hq.error||cq.error)};
 }
-function jornadaTxt(js){const w=js.filter(j=>j.trabalha!==false).sort((a,b)=>a.dia_semana-b.dia_semana);if(!w.length)return"não cadastrada";const j=w[0];return w.map(x=>dayNames[x.dia_semana].slice(0,3)).join(", ")+" · "+hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo)+" / "+hhmm(j.fim_intervalo)+"–"+hhmm(j.saida)}
+function jornadaTxt(js){const w=js.filter(j=>j.trabalha!==false).sort((a,b)=>a.dia_semana-b.dia_semana);if(!w.length)return"não cadastrada";const groups=new Map();w.forEach(j=>{const key=hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo)+" / "+hhmm(j.fim_intervalo)+"–"+hhmm(j.saida);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(dayNames[j.dia_semana].slice(0,3))});return Array.from(groups,([hours,days])=>days.join(", ")+" · "+hours).join(" | ")}
 function punchPhoto(r,k){const u=r?.photoUrls?.[k];return u?' <a class="punch-photo-link" href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver foto da batida">📷 Foto</a>':""}
 function rowsHTML(c,edit){return c.days.slice().reverse().map(x=>{const r=x.r||{},lab=x.date.split("-").reverse().join("/")+" "+dayNames[new Date(x.date+"T12:00").getDay()].slice(0,3),punches=[hhmm(r.entrada),hhmm(r.inicio_intervalo),hhmm(r.fim_intervalo),hhmm(r.saida)].filter(v=>v&&v!=="—"),batidas=punches.length?punches.join(" · "):"—";
  return'<tr><td class="day-cell">'+lab+'</td><td>'+(x.j&&x.j.trabalha!==false?hhmm(x.j.entrada)+"–"+hhmm(x.j.saida):"—")+'</td><td>'+batidas+'</td><td>'+(x.r?duration(x.real):"—")+'</td><td>'+(x.delta?(x.delta>0?"+":"")+duration(x.delta):"—")+'</td><td><span class="status-pill '+x.cls+'">'+esc(x.txt)+'</span></td>'+(edit?'<td>'+(c.closed?"":'<button class="secondary" type="button" data-edit="'+x.date+'" style="padding:6px 10px">Editar</button>')+'</td>':'')+'</tr>'}).join("")}
@@ -1147,7 +1147,7 @@ function downloadPointPDF(c){
   const schedDays=[["Dom",0],["Seg",1],["Ter",2],["Qua",3],["Qui",4],["Sex",5],["Sáb",6]];
   const schedCols=[left,left+78,left+156,left+234,left+312,left+390,left+468];
   schedDays.forEach(([label,dow],i)=>{
-   const j=c.js.find(z=>Number(z.dia_semana)===dow),v=j&&j.trabalha!==false?hhmm(j.entrada)+" às "+hhmm(j.saida):"Folga";
+   const j=c.js.find(z=>Number(z.dia_semana)===dow),v=j&&j.trabalha!==false?(hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo)+" / "+hhmm(j.fim_intervalo)+"–"+hhmm(j.saida)):"Folga";
    txt(label,schedCols[i]+2,632,6.2,"0.35 0.38 0.41","F2");txt(v,schedCols[i]+2,620,5.8);
   });
   line(left,611,right,611,"0.65 0.68 0.71");
