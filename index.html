@@ -1008,8 +1008,7 @@ async function calculateCarryBalance(f,m,js){
   sb.from("se_ponto_ocorrencias").select("*").eq("funcionario_id",f.id).lt("data",first)
  ]);
  if(rq.error)throw rq.error;
- if(oq.error)throw oq.error;
- const records=uniqByDate(rq.data||[]),occ=oq.data||[];
+ const records=uniqByDate(rq.data||[]),occ=oq.error?[]:(oq.data||[]);
  const byDate=new Map(records.map(r=>[String(r.data).slice(0,10),r]));
  const occByDate=new Map(occ.map(o=>[String(o.data).slice(0,10),o]));
  let balance=0;
