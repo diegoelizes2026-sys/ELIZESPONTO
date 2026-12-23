@@ -1089,7 +1089,7 @@ function punchPhoto(r,k){const u=r?.photoUrls?.[k];return u?' <a class="punch-ph
 function rowsHTML(c,edit){return c.days.slice().reverse().map(x=>{const r=x.r||{},lab=x.date.split("-").reverse().join("/")+" "+dayNames[new Date(x.date+"T12:00").getDay()].slice(0,3),punches=[hhmm(r.entrada),hhmm(r.inicio_intervalo),hhmm(r.fim_intervalo),hhmm(r.saida)].filter(v=>v&&v!=="—"),batidas=punches.length?punches.join(" · "):"—";
  return'<tr><td class="day-cell">'+lab+'</td><td>'+(x.j&&x.j.trabalha!==false?hhmm(x.j.entrada)+"–"+hhmm(x.j.saida):"—")+'</td><td>'+batidas+'</td><td>'+(x.r?duration(x.real):"—")+'</td><td>'+(x.delta?(x.delta>0?"+":"")+duration(x.delta):"—")+'</td><td><span class="status-pill '+x.cls+'">'+esc(x.txt)+'</span></td>'+(edit?'<td>'+(c.closed?"":'<button class="secondary" type="button" data-edit="'+x.date+'" style="padding:6px 10px">Editar</button>')+'</td>':'')+'</tr>'}).join("")}
 const HEAD='<th>Dia</th><th>Jornada</th><th>Batidas (entrada · intervalo · retorno · saída)</th><th>Trabalhado</th><th>Saldo do dia</th><th>Situação</th>';
-function totalsHTML(t,c){return'<div class="pills" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0"><span class="status-pill status-neutral">Dias trabalhados: '+t.trab+'</span><span class="status-pill status-neutral">Horas realizadas: '+duration(t.real)+'</span><span class="status-pill '+(t.saldo<0?"status-red":t.saldo>0?"status-yellow":"status-green")+'">Saldo do mês: '+(t.saldo>0?"+":"")+duration(t.saldo)+'</span><span class="status-pill '+(c.acumulado<0?"status-red":c.acumulado>0?"status-yellow":"status-green")+'">Saldo acumulado: '+(c.acumulado>0?"+":"")+duration(c.acumulado)+'</span><span class="status-pill status-neutral">Saldo anterior: '+(c.carry>0?"+":"")+duration(c.carry)+'</span><span class="status-pill '+(t.pend?"status-red":"status-green")+'">Pendências: '+t.pend+'</span></div>'}
+function totalsHTML(t,c){return'<div class="pills" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0"><span class="status-pill status-neutral">Dias trabalhados: '+t.trab+'</span><span class="status-pill status-neutral">Horas realizadas: '+duration(t.real)+'</span><span class="status-pill '+(t.extra?"status-green":"status-neutral")+'">Horas extras no mês: '+(t.extra?"+":"")+duration(t.extra)+'</span><span class="status-pill '+(t.neg?"status-red":"status-neutral")+'">Horas devendo no mês: '+(t.neg?"-":"")+duration(t.neg)+'</span><span class="status-pill '+(t.saldo<0?"status-red":t.saldo>0?"status-yellow":"status-green")+'">Saldo do mês: '+(t.saldo>0?"+":"")+duration(t.saldo)+'</span><span class="status-pill '+(c.acumulado<0?"status-red":c.acumulado>0?"status-yellow":"status-green")+'">Saldo acumulado: '+(c.acumulado>0?"+":"")+duration(c.acumulado)+'</span><span class="status-pill status-neutral">Saldo anterior: '+(c.carry>0?"+":"")+duration(c.carry)+'</span><span class="status-pill '+(t.pend?"status-red":"status-green")+'">Pendências: '+t.pend+'</span></div>'}
 
 async function loadSheet(){
  const f=employees.find(x=>x.id===$("sheetEmp").value);
@@ -1117,73 +1117,99 @@ function downloadPointPDF(c){
  const rows=Array.from({length:lastDay},(_,i)=>{const date=c.m+"-"+String(i+1).padStart(2,"0"),dow=new Date(date+"T12:00:00").getDay();return byDate.get(date)||{date,r:null,j:c.js.find(z=>Number(z.dia_semana)===dow),txt:"",o:null};}).map(x=>{
   const r=x.r||{},d=Number(x.date.slice(8,10)),dow=new Date(x.date+"T12:00:00").getDay();
   const day=dayNames[dow].slice(0,3);
-  let note=x.txt&&x.txt!=="—"?x.txt:"";
+  let note=x.txt&&x.txt!=="—"&&x.txt!=="Correto"?x.txt:"";
   if(!r.entrada&&!note&&x.j?.trabalha===false)note="Folga";
   if(x.o?.observacao)note+=(note?" · ":"")+x.o.observacao;
-  return {dayDate:String(d).padStart(2,"0")+"  "+day,entry:hhmm(r.entrada)==="—"?"":hhmm(r.entrada),breakStart:hhmm(r.inicio_intervalo)==="—"?"":hhmm(r.inicio_intervalo),breakEnd:hhmm(r.fim_intervalo)==="—"?"":hhmm(r.fim_intervalo),exit:hhmm(r.saida)==="—"?"":hhmm(r.saida),note:clean(note)};
+  return {day:String(d).padStart(2,"0"),dow:day,punches:[r.entrada,r.inicio_intervalo,r.fim_intervalo,r.saida].map(v=>v?hhmm(v):""),delta:x.delta||0,note:clean(note)};
  });
- const perPage=31,pages=[];for(let i=0;i<rows.length;i+=perPage)pages.push(rows.slice(i,i+perPage));if(!pages.length)pages.push([]);
- const cmds=[];
+ const pages=[{}],cmds=[];
+ const BLACK="0 0 0",GREEN="0.05 0.42 0.18",RED="0.75 0.08 0.08";
  const rect=(x,y,w,h,color)=>cmds.push(color+" rg "+x+" "+y+" "+w+" "+h+" re f");
- const line=(x1,y1,x2,y2,color="0.78 0.80 0.82",width=0.55)=>cmds.push(color+" RG "+width+" w "+x1+" "+y1+" m "+x2+" "+y2+" l S");
- const txt=(s,x,y,size=7,color="0.12 0.14 0.17",font="F1")=>cmds.push("BT /"+font+" "+size+" Tf "+color+" rg 1 0 0 1 "+x+" "+y+" Tm <"+hex(s)+"> Tj ET");
- const pageW=595,pageH=842,left=24,right=571,width=547;
- pages.forEach((page,pi)=>{
-  cmds.length=0;rect(0,0,pageW,pageH,"1 1 1");
-  txt("Folha de ponto individual de funcionários",left,812,13,"0.08 0.10 0.12","F2");
-  txt("Período: 01/"+c.m.slice(5,7)+"/"+c.m.slice(0,4)+"  a  "+String(lastDay).padStart(2,"0")+"/"+c.m.slice(5,7)+"/"+c.m.slice(0,4),left,793,8);
-  const unit=c.unit||{};
-  txt("Empresa:",left,770,7,"0.32 0.35 0.38","F2");txt(clean(unit.razao_social||"DADOS DA UNIDADE NÃO CADASTRADOS"),left+55,770,7.2);
-  txt("Atividade:",left,755,7,"0.32 0.35 0.38","F2");txt(clean(unit.atividade||""),left+55,755,7.2);
-  txt("Endereço:",left,740,7,"0.32 0.35 0.38","F2");txt(clean(unit.endereco||""),left+55,740,7.2);
-  txt("CNPJ/CPF:",left,725,7,"0.32 0.35 0.38","F2");txt(clean(unit.cnpj||""),left+55,725,8);
-  line(left,716,right,716,"0.65 0.68 0.71");
-  txt("Funcionário:",left,700,7,"0.32 0.35 0.38","F2");txt(clean(f.nome),left+58,700,8,"0.08 0.10 0.12","F2");
-  txt("Cargo:",left+320,700,7,"0.32 0.35 0.38","F2");txt(clean(f.funcao||"—"),left+355,700,8);
-  txt("CTPS/Série:",left,684,7,"0.32 0.35 0.38","F2");line(left+55,682,left+205,682);
-  txt("Depto:",left+230,684,7,"0.32 0.35 0.38","F2");txt("001 - GERAL",left+270,684,8);
-  txt("Horário:",left,668,7,"0.32 0.35 0.38","F2");txt(clean(jornadaTxt(c.js)),left+48,668,7);
-  txt("HORÁRIO CONTRATUAL POR DIA",left,647,7,"0.12 0.14 0.17","F2");
-  const schedDays=[["Dom",0],["Seg",1],["Ter",2],["Qua",3],["Qui",4],["Sex",5],["Sáb",6]];
-  const schedCols=[left,left+78,left+156,left+234,left+312,left+390,left+468];
-  schedDays.forEach(([label,dow],i)=>{
-   const j=c.js.find(z=>Number(z.dia_semana)===dow),working=j&&j.trabalha!==false;
-   const first=working?hhmm(j.entrada)+"–"+hhmm(j.inicio_intervalo):"Folga";
-   const second=working?hhmm(j.fim_intervalo)+"–"+hhmm(j.saida):"";
-   txt(label,schedCols[i]+2,632,6.2,"0.35 0.38 0.41","F2");
-   txt(first,schedCols[i]+2,620,5.4);
-   if(second)txt(second,schedCols[i]+2,611,5.4);
-  });
-  line(left,601,right,601,"0.65 0.68 0.71");
-  const tableTop=589,headerH=20,rowH=12.0;
-  rect(left,tableTop-headerH,width,headerH,"0.91 0.92 0.93");
-  const xs=[left,left+72,left+139,left+206,left+273,left+340,right];
-  const headers=["Dias","Início","Intervalo","Retorno","Término","Assinatura ou observações"];
-  headers.forEach((h,i)=>txt(h,xs[i]+4,tableTop-13,6.5,"0.15 0.17 0.19","F2"));
-  for(let i=0;i<xs.length;i++)line(xs[i],tableTop,xs[i],tableTop-headerH-page.length*rowH,"0.82 0.84 0.86",0.4);
-  page.forEach((r,ri)=>{
-   const y=tableTop-headerH-(ri+1)*rowH;
-   if(ri%2===1)rect(left,y,width,rowH,"0.985 0.987 0.99");
-   line(left,y,right,y,"0.85 0.86 0.88",0.35);
-   const vals=[r.dayDate,r.entry,r.breakStart,r.breakEnd,r.exit,r.note];
-   vals.forEach((v,i)=>txt(clean(v).slice(0,i===5?52:15),xs[i]+4,y+3.4,6.1,i===5&&/folga|feriado|falta|atestado/i.test(v)?"0.42 0.34 0.12":"0.14 0.16 0.18"));
-  });
-  const bottom=tableTop-headerH-page.length*rowH;
-  line(left,bottom,right,bottom,"0.65 0.68 0.71");
-  if(pi===pages.length-1){
-   const sy=Math.max(105,bottom-42);
-   txt("Saldo anterior: "+(c.carry>0?"+":"")+duration(c.carry)+"   Saldo do mês: "+(t.saldo>0?"+":"")+duration(t.saldo)+"   SALDO ACUMULADO: "+(c.acumulado>0?"+":"")+duration(c.acumulado),left,sy+34,8,"0.12 0.14 0.17","F2");
-   txt("Observações gerais:",left,sy+18,7,"0.25 0.27 0.30","F2");
-   line(left,sy+10,right,sy+10,"0.78 0.80 0.82",0.4);
-   line(45,78,265,78,"0.15 0.17 0.19",0.7);line(330,78,550,78,"0.15 0.17 0.19",0.7);
-   txt("Assinatura do Funcionário",92,64,7,"0.25 0.27 0.30");
-   txt("Assinatura do Responsável",378,64,7,"0.25 0.27 0.30");
-   txt("Data: ____/____/________",left,42,7,"0.25 0.27 0.30");
-  }
-  txt(clean(c.unit?.razao_social||"BARBEARIA SEU ELIZES"),left,20,6,"0.48 0.50 0.52");
-  if(pages.length>1)txt("Página "+(pi+1)+" de "+pages.length,right-55,20,6,"0.48 0.50 0.52");
-  pages[pi]._stream=cmds.join("\n");
+ const line=(x1,y1,x2,y2,width=0.7)=>cmds.push(BLACK+" RG "+width+" w "+x1+" "+y1+" m "+x2+" "+y2+" l S");
+ const box=(x,y,w,h)=>cmds.push(BLACK+" RG 0.7 w "+x+" "+y+" "+w+" "+h+" re S");
+ const txt=(s,x,y,size=7.5,color=BLACK,font="F1")=>cmds.push("BT /"+font+" "+size+" Tf "+color+" rg 1 0 0 1 "+x.toFixed(2)+" "+y.toFixed(2)+" Tm <"+hex(s)+"> Tj ET");
+ // Arial tem as mesmas larguras da Helvetica usada no PDF.
+ const ruler=document.createElement("canvas").getContext("2d");
+ const textW=(s,size,font="F1")=>{ruler.font=(font==="F2"?"bold ":"")+"100px Helvetica, Arial, 'Liberation Sans', sans-serif";return ruler.measureText(s).width*size/100};
+ const fit=(s,max,size,font)=>{s=clean(s);if(textW(s,size,font)<=max)return s;while(s&&textW(s+"…",size,font)>max)s=s.slice(0,-1);return s+"…"};
+ const center=(s,x1,x2,y,size=7.5,color=BLACK,font="F1")=>{s=fit(s,x2-x1-4,size,font);txt(s,(x1+x2-textW(s,size,font))/2,y,size,color,font)};
+ const signed=n=>(n>0?"+":"")+duration(n),tone=n=>n>0?GREEN:n<0?RED:BLACK;
+ const pageW=595,pageH=842,left=28,right=567,width=right-left,unit=c.unit||{};
+ rect(0,0,pageW,pageH,"1 1 1");
+
+ // Cabeçalho: empresa, funcionário e horário contratual
+ const top=822;
+ txt("Folha de ponto individual de funcionários",left+5,top-13,9,BLACK,"F2");
+ txt("Período:",330,top-13,8);
+ txt("01/"+month+"  a  "+String(lastDay).padStart(2,"0")+"/"+month,372,top-13,8,BLACK,"F2");
+ line(left,top-19,right,top-19);
+ const label=(l,v,x,vx,y,max)=>{txt(l,x,y,8);txt(fit(v,max,8),vx,y,8)};
+ const c1=left+5,v1=left+62;
+ label("Empresa:",unit.razao_social,c1,v1,top-31,270);
+ label("CNPJ/CPF:",unit.cnpj,385,432,top-31,130);
+ label("Atividade:",unit.atividade,c1,v1,top-43,470);
+ label("Endereço:",unit.endereco,c1,v1,top-55,470);
+ label("Funcionário:",f.nome,c1,v1,top-67,270);
+ txt("CTPS/Série:",385,top-67,8);line(432,top-69,right-8,top-69,0.4);
+ label("Cargo:",f.funcao,c1,v1,top-79,270);
+ label("Depto:","001 - GERAL",385,432,top-79,130);
+ txt("Horário:",c1,top-91,8);
+ const sx=[v1,v1+75,v1+175,v1+275];
+ txt("Dia",sx[0]+2,top-91,8,BLACK,"F2");center("Expediente",sx[1],sx[2],top-91,8,BLACK,"F2");center("Intervalo",sx[2],sx[3],top-91,8,BLACK,"F2");
+ line(sx[0],top-94,sx[3]+40,top-94);
+ let y=top-94;
+ [1,2,3,4,5,6,0].forEach(dow=>{
+  const j=c.js.find(z=>Number(z.dia_semana)===dow),works=j&&j.trabalha!==false;
+  if(dow===0&&!works)return;
+  y-=10;
+  txt(dayNames[dow],sx[0]+2,y,7.5);
+  center(works?hhmm(j.entrada)+" às "+hhmm(j.saida):j?"Folga":"—",sx[1],sx[2],y);
+  if(works&&j.inicio_intervalo&&j.fim_intervalo)center(hhmm(j.inicio_intervalo)+" às "+hhmm(j.fim_intervalo),sx[2],sx[3],y);
  });
+
+ // Tabela de dias
+ const tableTop=y-8,half=13,rowH=12.6,sub=tableTop-half,bodyTop=sub-half;
+ const xs=[left,left+22,left+50,left+105,left+144,left+183,left+238,left+300,left+362,right];
+ line(left,tableTop,right,tableTop);line(xs[2],sub,xs[8],sub);line(left,bodyTop,right,bodyTop);
+ center("Dias",xs[0],xs[2],tableTop-half-3,8);
+ center("Normal",xs[2],xs[6],tableTop-9.5,8);center("Saldo do dia",xs[6],xs[8],tableTop-9.5,8);
+ center("Início",xs[2],xs[3],sub-9.5,8);center("Intervalo",xs[3],xs[5],sub-9.5,8);center("Término",xs[5],xs[6],sub-9.5,8);
+ center("Hora extra",xs[6],xs[7],sub-9.5,8);center("Devendo",xs[7],xs[8],sub-9.5,8);
+ center("Assinatura ou observações",xs[8],xs[9],tableTop-half-3,8);
+ rows.forEach((r,i)=>{
+  const b=bodyTop-(i+1)*rowH,ty=b+3.8;
+  center(r.day,xs[0],xs[1],ty);center(r.dow,xs[1],xs[2],ty);
+  r.punches.forEach((p,k)=>center(p,xs[k+2],xs[k+3],ty));
+  if(r.delta>0)center(signed(r.delta),xs[6],xs[7],ty,7.5,GREEN,"F2");
+  if(r.delta<0)center(signed(r.delta),xs[7],xs[8],ty,7.5,RED,"F2");
+  center(r.note,xs[8],xs[9],ty,7);
+  line(left,b,right,b,0.5);
+ });
+ const bodyEnd=bodyTop-rows.length*rowH,totalH=15,tableEnd=bodyEnd-totalH;
+ txt("TOTAL DO MÊS",left+5,bodyEnd-10.5,8,BLACK,"F2");
+ center(signed(t.extra),xs[6],xs[7],bodyEnd-10.5,8,tone(t.extra),"F2");
+ center(signed(-t.neg),xs[7],xs[8],bodyEnd-10.5,8,tone(-t.neg),"F2");
+ center("Dias trabalhados: "+t.trab+"  ·  Horas: "+duration(t.real),xs[8],xs[9],bodyEnd-10.5,7.5);
+ xs.slice(1,-1).forEach((x,i)=>{const k=i+1;line(x,k===1||k===4?bodyTop:k===2||k===6||k===8?tableTop:sub,x,k>=6?tableEnd:bodyEnd,0.6)});
+ box(left,tableEnd,width,top-tableEnd);
+
+ // Resumo do banco de horas
+ const rTop=tableEnd-8,cell=width/4,cellH=29,resH=21,rEnd=rTop-cellH-resH;
+ [["Horas extras no mês",t.extra],["Horas devendo no mês",-t.neg],["Saldo do mês",t.saldo],["Saldo de meses anteriores",c.carry]].forEach(([l,n],i)=>{
+  const x=left+i*cell;center(l,x,x+cell,rTop-10.5,7.5);center(signed(n),x,x+cell,rTop-23.5,11,tone(n),"F2");
+  if(i)line(x,rTop,x,rTop-cellH);
+ });
+ line(left,rTop-cellH,right,rTop-cellH);
+ const total=c.acumulado;
+ center("SALDO TOTAL:  "+(total>0?signed(total)+" de HORA EXTRA a favor do(a) funcionário(a)":total<0?duration(-total)+" que o(a) funcionário(a) está DEVENDO":"zerado, sem hora extra e sem hora devendo"),left,right,rEnd+6.5,11,tone(total),"F2");
+ box(left,rEnd,width,rTop-rEnd);
+ const open=c.days.filter(x=>/^(Sem registro|Registro incompleto|Esquecimento)/.test(x.txt)).length;
+ if(open)txt("Atenção: "+open+" dia(s) sem registro ou com registro incompleto ainda não entram neste saldo.",left,rEnd-10,7.5,RED,"F2");
+
+ // Assinatura
+ txt("Data:",left+50,34,8,BLACK,"F2");txt("____/____/________",left+80,34,8);
+ line(350,34,540,34);center("Assinatura do Funcionário",350,540,23,8);
+ pages[0]._stream=cmds.join("\n");
  const objs=[null,"<< /Type /Catalog /Pages 2 0 R >>",null,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
  pages.forEach((p,i)=>{const pageId=5+i*2,streamId=pageId+1,stream=p._stream;objs[pageId]="<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "+streamId+" 0 R >>";objs[streamId]="<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"});
  objs[2]="<< /Type /Pages /Kids ["+pages.map((_,i)=>(5+i*2)+" 0 R").join(" ")+"] /Count "+pages.length+" >>";
